@@ -10,9 +10,10 @@ interface AnalysisResultProps {
   result: "manipulated" | "authentic" | "uncertain";
   explanation: string;
   confidenceLevel: "high" | "medium" | "low";
+  heatmapUrl?: string;
 }
 
-export const AnalysisResult = ({ score, result, explanation, confidenceLevel }: AnalysisResultProps) => {
+export const AnalysisResult = ({ score, result, explanation, confidenceLevel, heatmapUrl}: AnalysisResultProps) => {
   const getResultConfig = () => {
     switch (result) {
       case "manipulated":
@@ -100,29 +101,70 @@ const Icon: LucideIcon = config.icon;
       </div>
     </div>
 
-    {/* Visual Explanation */}
-    <div className="rounded-xl border border-border bg-card p-6">
-      <h3 className="font-heading text-lg font-semibold mb-4">Visual Explanation</h3>
 
+    {result === "manipulated" && (
+  <div className="rounded-xl border border-border bg-card p-6">
+    <h3 className="font-heading text-lg font-semibold mb-4">Visual Explanation</h3>
+
+    {heatmapUrl ? (
+      <img
+        src={heatmapUrl}
+        alt="Grad-CAM heatmap"
+        className="w-full rounded-lg border"
+      />
+    ) : (
       <div className="aspect-video rounded-lg bg-secondary/50 flex items-center justify-center border border-border">
         <div className="text-center">
           <div className="mx-auto mb-3 rounded-full bg-primary/10 p-4 w-fit">
             <Info className="h-8 w-8 text-primary" />
           </div>
-          <p className="text-sm text-muted-foreground">Manipulated Regions Highlighted</p>
-          <p className="text-xs text-muted-foreground mt-1">(Heatmap visualization)</p>
+          <p className="text-sm text-muted-foreground">Heatmap not available</p>
         </div>
       </div>
-    </div>
+    )}
+  </div>
+)}
 
-    {/* Text Explanation */}
-    <div className="rounded-xl border border-border bg-card p-6">
-      <h3 className="font-heading text-lg font-semibold mb-3">Analysis Summary</h3>
-      <p className="text-muted-foreground leading-relaxed">
-        {explanation}
+  
+<div className="rounded-xl border border-border bg-card p-6">
+  <h3 className="font-heading text-lg font-semibold mb-3">Analysis Summary</h3>
+
+  <p className="text-muted-foreground leading-relaxed mb-4">
+    {explanation}
+  </p>
+
+  {/* 🔍 Heatmap Reading Guide */}
+  {result === "manipulated" && heatmapUrl && (
+    <div className="mt-4 p-4 bg-blue-50 border border-blue-200 rounded-xl">
+      <h4 className="font-semibold text-sm mb-3 text-blue-800">
+        🔍 How to Read the Heatmap
+      </h4>
+
+      <div className="space-y-2 text-sm text-gray-700">
+        <div className="flex items-center gap-2">
+          <span>🔴</span>
+          <span><b>Red:</b> Highly manipulated regions</span>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <span>🟠</span>
+          <span><b>Orange:</b> Likely manipulated areas</span>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <span>🟡</span>
+          <span><b>Yellow:</b> Minor inconsistencies</span>
+        </div>
+
+    
+      </div>
+
+      <p className="text-xs text-muted-foreground mt-3">
+        The heatmap highlights regions where the model focused most while making its decision.
       </p>
     </div>
-
+  )}
+</div>
     {/* Disclaimer */}
     <Disclaimer />
 

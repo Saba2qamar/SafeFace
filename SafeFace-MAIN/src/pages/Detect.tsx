@@ -7,18 +7,28 @@ import { UploadBox } from "../components/UploadBox";
 import AnalysisResult from "../components/AnalysisResult";
 import { Disclaimer } from "../components/Disclaimer";
 
+
 type AnalysisState = "idle" | "processing" | "complete";
+// interface MockResult {
+//   score: number;
+//   result: "manipulated" | "authentic" | "uncertain";
+//   explanation: string;
+//   confidenceLevel: "high" | "medium" | "low";
+// }
+
 interface MockResult {
   score: number;
   result: "manipulated" | "authentic" | "uncertain";
   explanation: string;
   confidenceLevel: "high" | "medium" | "low";
+  heatmapUrl?: string;
 }
 
 // Mock analysis function - simulates AI processing
      
 export const Detect = () => {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [result, setResult] = useState(null);
   const [analysisState, setAnalysisState] = useState<AnalysisState>("idle");
   const [analysisResult, setAnalysisResult] = useState<MockResult | null>(null);
 
@@ -45,16 +55,17 @@ const handleAnalyze = async () => {
     const formData = new FormData();
     formData.append("file", selectedFile);
 
-    const isVideo = selectedFile.type.startsWith("video/");
-    const endpoint = isVideo
-      ? "http://127.0.0.1:5000/predict-video"
-      : "http://127.0.0.1:5000/predict-image";
+    const endpoint = "https://safeface-clean-bl8z.onrender.com/predict-image";
 
+    if (selectedFile.type.startsWith("video/")) {
+    alert("Video analysis is currently not supported");
+    return;
+   }
     const res = await fetch(endpoint, {
       method: "POST",
       body: formData,
     });
-
+    console.log("Response Status:", res.status);
     const data = await res.json();
     console.log("Backend result:", data);
 
@@ -69,23 +80,22 @@ const handleAnalyze = async () => {
 
     confidence = Math.max(0, Math.min(100, confidence));
 
+
     const mappedResult: MockResult = {
-      score: confidence,
-      result: data.result === "FAKE" ? "manipulated" : "authentic",
-      explanation: isVideo
-        ? data.result === "FAKE"
-          ? "Video likely contains manipulated content."
-          : "Video appears authentic."
-        : data.result === "FAKE"
-          ? "Deepfake likely detected."
-          : "Media appears authentic.",
-      confidenceLevel:
-        confidence >= 80
-          ? "high"
-          : confidence >= 60
-            ? "medium"
-            : "low",
-    };
+  score: confidence,
+  result: data.result === "FAKE" ? "manipulated" : "authentic",
+  explanation:
+    data.result === "FAKE"
+      ? (data.explanation || "The model found suspicious facial regions in this image.")
+      : "Media appears authentic.",
+  confidenceLevel:
+    confidence >= 80
+      ? "high"
+      : confidence >= 60
+        ? "medium"
+        : "low",
+  heatmapUrl: data.result === "FAKE" ? data.heatmap_url : undefined,
+  };
 
     setAnalysisResult(mappedResult);
     setAnalysisState("complete");
@@ -127,10 +137,10 @@ const handleReset = () => {
           {analysisState === "idle" && (
             <div className="space-y-8">
               <UploadBox
-                onFileSelect={handleFileSelect}
-                onUrlSubmit={handleUrlSubmit}
-                selectedFile={selectedFile}
-              />
+  onFileSelect={handleFileSelect}
+  onAnalyzeResult={setResult}
+  selectedFile={selectedFile}
+/>
               
               {selectedFile && (
                 <div className="text-center">
@@ -168,11 +178,12 @@ const handleReset = () => {
           {analysisState === "complete" && analysisResult && (
             <div className="space-y-8">
               <AnalysisResult
-                score={analysisResult.score}
-                result={analysisResult.result}
-                explanation={analysisResult.explanation}
-                confidenceLevel={analysisResult.confidenceLevel}
-              />
+  score={analysisResult.score}
+  result={analysisResult.result}
+  explanation={analysisResult.explanation}
+  confidenceLevel={analysisResult.confidenceLevel}
+  heatmapUrl={analysisResult.heatmapUrl}
+/>
               
               <div className="text-center">
                 <Button variant="outline" onClick={handleReset}>

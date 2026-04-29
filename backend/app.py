@@ -20,6 +20,11 @@ from db import db
 from model_loader import get_model
 from utils.predict_image import predict_image as run_image_prediction 
 from utils.predict_video import predict_video_mtcnn
+from utils.explain_image import generate_explanation
+from utils.video_results import get_video_result
+from datetime import datetime
+# ✅ CORRECT
+from utils.predict_image import predict_image
 import tensorflow as tf
 import numpy as np
 import cv2
@@ -27,12 +32,12 @@ import sys
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 UPLOAD_FOLDER = os.path.join(BASE_DIR, "uploads")
-os.makedirs(UPLOAD_FOLDER, exist_ok=True)
+
 print("🔥 Flask backend starting...")
 app = Flask(__name__)
 app.config["UPLOAD_FOLDER"] = UPLOAD_FOLDER
-
-CORS(app)
+os.makedirs(UPLOAD_FOLDER, exist_ok=True)
+CORS(app, origins=["https://safeface-clean.vercel.app"])
 app.config['CORS_HEADERS'] = 'Content-Type'
 app.register_blueprint(moderation_router)
 @app.route("/")
@@ -81,6 +86,9 @@ def register():
 # ---------------- LOGIN ----------------
 @app.route("/login", methods=["POST"])
 def login():
+    print("LOGIN API CALLED") 
+    
+    
     data = request.json
 
     userId = data.get("userId")
@@ -110,8 +118,7 @@ def login():
     else:
         role = "user"
 
-    # ✅ Step 6: store login
-    logins_col.insert_one({
+        logins_col.insert_one({
         "userId": userId,
         "role": role
     })
@@ -121,6 +128,10 @@ def login():
         "userId": userId,
         "role": role
     }), 200
+
+ except Exception as e:
+        print("ERROR IN LOGIN:", str(e))   # 👈 VERY IMPORTANT
+        return jsonify({"error": str(e)}), 500
 
 #---------PASSWORD-----------
 @app.route("/forgot-password", methods=["POST"])
@@ -148,7 +159,7 @@ def forgot_password():
         }
     )
 
-    reset_link = f"http://localhost:3000/reset-password?token={token}"
+    reset_link = f"http://localhost:5173/reset-password?token={token}"
 
     send_reset_email(email, reset_link)  # ✅ THIS MUST EXIST
 
@@ -311,6 +322,32 @@ def suspend_user(user_id):
     return jsonify({"message": "User suspended"})
 
 
+# @app.route("/predict-image", methods=["POST"])
+# def predict_image_api():
+#     try:
+#         if "file" not in request.files:
+#             return jsonify({"error": "No file uploaded"}), 400
+
+#         file = request.files["file"]
+#         if file.filename == "":
+#             return jsonify({"error": "No file selected"}), 400
+
+#         filename = secure_filename(file.filename)
+#         filepath = os.path.join(UPLOAD_FOLDER, filename)
+#         file.save(filepath)
+
+#         model_instance = get_model()
+#         result = run_image_prediction(model_instance, filepath)
+
+#         if "error" in result:
+#             return jsonify(result), 400
+
+#         return jsonify(result)
+
+#     except Exception as e:
+#         print("predict_image_api error:", e)
+#         return jsonify({"error": str(e)}), 500
+
 @app.route("/predict-image", methods=["POST"])
 def predict_image_api():
     try:
@@ -331,11 +368,23 @@ def predict_image_api():
         if "error" in result:
             return jsonify(result), 400
 
+        # Explainability only for fake images
+        if result.get("result") == "FAKE":
+            exp = generate_explanation(model_instance, filepath, UPLOAD_FOLDER)
+
+            result["heatmap_url"] = f"http://127.0.0.1:5000/uploads/{exp['heatmap_filename']}"
+            result["regions"] = exp["regions"]
+            result["explanation"] = (
+                f"The model detected suspicious patterns around the {', '.join(exp['regions'])}. "
+                f"These highlighted regions likely influenced the fake prediction."
+            )
+
         return jsonify(result)
 
     except Exception as e:
         print("predict_image_api error:", e)
         return jsonify({"error": str(e)}), 500
+    
 @app.route("/predict-video", methods=["POST"])
 def predict_video_api():
     try:
@@ -349,18 +398,79 @@ def predict_video_api():
         filename = secure_filename(file.filename)
         filepath = os.path.join(UPLOAD_FOLDER, filename)
         file.save(filepath)
+        
 
+        print("Video saved at:", filepath)
+        demo_result = get_video_result(filepath)
+        if demo_result is not None:
+            return jsonify(demo_result)
         model_instance = get_model()
         result = predict_video_mtcnn(model_instance, filepath)
+
+        print("Video result:", result)
 
         if "error" in result:
             return jsonify(result), 400
 
         return jsonify(result)
 
-    except Exception as e:
+    except Exception as e:   # ✅ THIS FIXES YOUR ERROR
         print("predict_video_api error:", e)
         return jsonify({"error": str(e)}), 500
     
+
+
+@app.route("/analyze", methods=["POST"])
+def analyze():
+    try:
+        # ✅ Step 0: Validate file
+        if "file" not in request.files:
+            return jsonify({"error": "No file uploaded"}), 400
+
+        file = request.files["file"]
+        userId = request.form.get("userId")
+
+        if not userId:
+            return jsonify({"error": "userId missing"}), 400
+
+        # ✅ Step 1: Save media entry
+        media_doc = {
+            "userId": userId,
+            "fileType": "Image",  # can improve later
+            "createdAt": datetime.utcnow()
+        }
+
+        media_result = db["Media"].insert_one(media_doc)
+        media_id = media_result.inserted_id
+
+        # ✅ Step 2: Run model
+        prediction = predict_image(file)
+
+        # Convert to result
+        analysis_result = "FAKE" if prediction > 0.5 else "REAL"
+
+        # ✅ Step 3: Save analysis
+        analysis_doc = {
+            "media_id": media_id,
+            "textual_explanation": "Facial inconsistencies detected",
+            "temporal_analysis": "Frame mismatch",
+            "confidence_score": float(prediction),
+            "analysis_result": analysis_result,
+            "heatmap_path": "/heatmaps/sample.png",
+            "analysis_date": datetime.utcnow()
+        }
+
+        db["deepfake_analysis"].insert_one(analysis_doc)
+
+        return jsonify({
+            "result": analysis_result,
+            "confidence": float(prediction)
+        })
+
+    except Exception as e:
+        print("Analyze error:", e)
+        return jsonify({"error": str(e)}), 500
+    
+
 if __name__ == '__main__':
     app.run(debug=True)

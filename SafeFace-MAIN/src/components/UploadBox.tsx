@@ -1,16 +1,19 @@
 import { useState, useRef, DragEvent, ChangeEvent } from "react";
 import { Upload, FileVideo, Image as ImageIcon, X } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 
 interface UploadBoxProps {
   onFileSelect: (file: File | null) => void;
-  onUrlSubmit: (url: string) => void;
+  onAnalyzeResult: (data: any) => void;
   selectedFile: File | null;
   isDisabled?: boolean;
 }
 
-export const UploadBox = ({ onFileSelect, onUrlSubmit, selectedFile, isDisabled }: UploadBoxProps) => {
+export const UploadBox = ({
+  onFileSelect,
+  onAnalyzeResult,   // ✅ ADD THIS
+  selectedFile,
+  isDisabled
+}: UploadBoxProps) => {
   const [isDragging, setIsDragging] = useState(false);
   const [mediaUrl, setMediaUrl] = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -54,12 +57,30 @@ export const UploadBox = ({ onFileSelect, onUrlSubmit, selectedFile, isDisabled 
     }
   };
 
-  const handleUrlSubmit = () => {
-    if (mediaUrl.trim()) {
-      onUrlSubmit(mediaUrl.trim());
-      setMediaUrl("");
-    }
-  };
+
+  const handleUpload = async (file) => {
+  const formData = new FormData();
+  formData.append("file", file);
+  formData.append("userId", localStorage.getItem("userId") || "");
+
+  try {
+    const res = await fetch("https://safeface-clean-bl8z.onrender.com/analyze", {
+      method: "POST",
+      body: formData,
+    });
+
+    const data = await res.json();
+    console.log("Backend result:", data);
+
+    onAnalyzeResult(data);
+       
+    // ❌ REMOVE THIS PART
+    // onFileSelect({ ... });
+
+  } catch (err) {
+    console.error(err);
+  }
+};
 
   const handleUpload = async (file) => {
   const formData = new FormData();
@@ -99,7 +120,7 @@ export const UploadBox = ({ onFileSelect, onUrlSubmit, selectedFile, isDisabled 
         <input
           ref={fileInputRef}
           type="file"
-          accept=".mp4,.mov,.avi,.mpa,.png,.jpg,.jpeg,.gif"
+          accept=".mp4,.mov,.avi,.png,.jpg,.jpeg"
           onChange={handleFileChange}
           className="hidden"
           disabled={isDisabled}
@@ -120,18 +141,16 @@ export const UploadBox = ({ onFileSelect, onUrlSubmit, selectedFile, isDisabled 
                 {(selectedFile.size / (1024 * 1024)).toFixed(2)} MB
               </p>
             </div>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={(e) => {
-                e.stopPropagation();
-                handleClearFile();
-              }}
-              className="text-destructive hover:text-destructive"
-            >
-              <X className="h-4 w-4 mr-1" />
-              Remove
-            </Button>
+            <button
+  onClick={(e) => {
+    e.stopPropagation();
+    handleClearFile();
+  }}
+  className="text-destructive hover:text-destructive flex items-center gap-1"
+>
+  <X className="h-4 w-4" />
+  Remove
+</button>
           </div>
         ) : (
           <div className="flex flex-col items-center gap-4">
@@ -167,14 +186,14 @@ export const UploadBox = ({ onFileSelect, onUrlSubmit, selectedFile, isDisabled 
       {/* Supported Formats */}
       <div className="space-y-2">
         <p className="text-sm font-medium text-foreground">Supported Formats:</p>
+        <div className="flex items-center gap-2">
+  <FileVideo className="h-4 w-4 text-primary" />
+  <span>.mp4, .mov, .avi</span>
+</div>
         <div className="flex flex-wrap gap-4 text-sm text-muted-foreground">
           <div className="flex items-center gap-2">
-            <FileVideo className="h-4 w-4 text-primary" />
-            <span>.mp4, .mov, .avi</span>
-          </div>
-          <div className="flex items-center gap-2">
             <ImageIcon className="h-4 w-4 text-primary" />
-            <span>.png, .jpg, .gif</span>
+            <span>.png, .jpg</span>
           </div>
         </div>
       </div>

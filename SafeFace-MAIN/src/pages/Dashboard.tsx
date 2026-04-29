@@ -1,9 +1,9 @@
 import { Link } from "react-router-dom";
+import { useState } from "react";
 import { Shield, Scan, Brain, Scale, Users, Upload, Cpu, FileSearch, Gavel, Eye } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Navbar } from "@/components/Navbar";
-import { Footer } from "@/components/Footer";
-import { Disclaimer } from "@/components/Disclaimer";
+import { Navbar } from "../components/Navbar";
+import { Footer } from "../components/Footer";
+import { Disclaimer } from "../components/Disclaimer";
 import { LucideIcon } from "lucide-react";
 
 const features: {
@@ -74,9 +74,12 @@ export const Dashboard = () => {
             
             <div className="mt-10">
               
-              <Button asChild size="lg" className="text-lg px-8">
-                <Link to="/detect">Start Detection</Link>
-              </Button>
+             <Link
+  to="/detect"
+  className="inline-block text-lg px-8 py-3 bg-primary text-white rounded-md hover:bg-primary/90"
+>
+  Start Detection
+</Link>
             </div>
           </div>
         </div>

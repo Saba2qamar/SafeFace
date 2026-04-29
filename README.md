@@ -23,6 +23,7 @@ Live Demo: [safeface-clean.vercel.app](https://safeface-clean.vercel.app)
 |-------|-----------|
 | Frontend | React, TypeScript, Vite, Tailwind CSS, shadcn/ui |
 | Backend | Python, Flask |
+| ML Model | Keras, TensorFlow |
 | Database | MongoDB |
 | Auth | Google OAuth |
 | Deployment | Vercel |
@@ -52,5 +53,7 @@ npm install
 npm run dev
 ```
 
+
 ---
 
+This project is built for educational purposes.

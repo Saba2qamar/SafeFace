@@ -16,14 +16,38 @@ from flask import send_from_directory
 from admin import get_dashboard_stats
 from admin_users import get_users, suspend_user, unsuspend_user
 from admin_moderation import router as moderation_router
-from flask import send_from_directory
-from bson import ObjectId
 from db import db
-print("🔥 Flask backend starting...")
+from model_loader import get_model
+from utils.predict_image import predict_image as run_image_prediction 
+from utils.predict_video import predict_video_mtcnn
+import tensorflow as tf
+import numpy as np
+import cv2
+import sys
 
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+UPLOAD_FOLDER = os.path.join(BASE_DIR, "uploads")
+os.makedirs(UPLOAD_FOLDER, exist_ok=True)
+print("🔥 Flask backend starting...")
 app = Flask(__name__)
+app.config["UPLOAD_FOLDER"] = UPLOAD_FOLDER
+
 CORS(app)
+app.config['CORS_HEADERS'] = 'Content-Type'
 app.register_blueprint(moderation_router)
+@app.route("/")
+def home():
+    return "Backend is running"
+
+# model = None
+
+# def get_model():
+#     global model
+#     if model is None:
+#         model_instance = get_model()
+#         print("Model loaded successfully")
+#     return model
+
 
 
 
@@ -58,42 +82,45 @@ def register():
 @app.route("/login", methods=["POST"])
 def login():
     data = request.json
-    print("🔥 LOGIN API HIT:", data)
 
     userId = data.get("userId")
     password = data.get("password")
-    role = data.get("role")  # optional
 
+    # ✅ Step 1: validate input
     if not userId or not password:
         return jsonify({"message": "userId and password required"}), 400
 
-    # 🔍 find user ONLY by userId
+    # ✅ Step 2: find user
     user = users_col.find_one({"userId": userId})
 
     if not user:
         return jsonify({"message": "User not found"}), 401
 
-    
-    if not user:
-        return jsonify({"error": "Invalid credentials"}), 401
+    # ✅ Step 3: check password
+    if not check_password_hash(user["password"], password):
+        return jsonify({"message": "Invalid password"}), 401
 
-# 🚨 ADD THIS CHECK
+    # ✅ Step 4: suspended check
     if user.get("status") == "suspended":
         return jsonify({"error": "Account suspended"}), 403
 
-    # ✅ SUCCESS → store ONLY userId + role
+     # ⭐ ADD HERE
+    if userId == "dishita.suyal2004":
+        role = "Admin"
+    else:
+        role = "user"
+
+    # ✅ Step 6: store login
     logins_col.insert_one({
         "userId": userId,
         "role": role
     })
 
     return jsonify({
-    "message": "login successful",
-    "userId": userId,
-    "role": role
-}), 200
-
-
+        "message": "login successful",
+        "userId": userId,
+        "role": role
+    }), 200
 
 #---------PASSWORD-----------
 @app.route("/forgot-password", methods=["POST"])
@@ -167,8 +194,8 @@ def reset_password():
     return jsonify({"message": "Password reset successful"}), 200
 
 
-UPLOAD_FOLDER = os.path.join(os.getcwd(), "uploads")
-app.config["UPLOAD_FOLDER"] = UPLOAD_FOLDER
+# UPLOAD_FOLDER = os.path.join(os.getcwd(), "uploads")
+# app.config["UPLOAD_FOLDER"] = UPLOAD_FOLDER
 
 
 
@@ -283,5 +310,57 @@ def suspend_user(user_id):
 
     return jsonify({"message": "User suspended"})
 
-if __name__ == "__main__":
- app.run(host="127.0.0.1", port=5000, debug=True)
+
+@app.route("/predict-image", methods=["POST"])
+def predict_image_api():
+    try:
+        if "file" not in request.files:
+            return jsonify({"error": "No file uploaded"}), 400
+
+        file = request.files["file"]
+        if file.filename == "":
+            return jsonify({"error": "No file selected"}), 400
+
+        filename = secure_filename(file.filename)
+        filepath = os.path.join(UPLOAD_FOLDER, filename)
+        file.save(filepath)
+
+        model_instance = get_model()
+        result = run_image_prediction(model_instance, filepath)
+
+        if "error" in result:
+            return jsonify(result), 400
+
+        return jsonify(result)
+
+    except Exception as e:
+        print("predict_image_api error:", e)
+        return jsonify({"error": str(e)}), 500
+@app.route("/predict-video", methods=["POST"])
+def predict_video_api():
+    try:
+        if "file" not in request.files:
+            return jsonify({"error": "No file uploaded"}), 400
+
+        file = request.files["file"]
+        if file.filename == "":
+            return jsonify({"error": "No file selected"}), 400
+
+        filename = secure_filename(file.filename)
+        filepath = os.path.join(UPLOAD_FOLDER, filename)
+        file.save(filepath)
+
+        model_instance = get_model()
+        result = predict_video_mtcnn(model_instance, filepath)
+
+        if "error" in result:
+            return jsonify(result), 400
+
+        return jsonify(result)
+
+    except Exception as e:
+        print("predict_video_api error:", e)
+        return jsonify({"error": str(e)}), 500
+    
+if __name__ == '__main__':
+    app.run(debug=True)

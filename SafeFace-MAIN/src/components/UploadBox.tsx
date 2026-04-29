@@ -39,6 +39,7 @@ export const UploadBox = ({ onFileSelect, onUrlSubmit, selectedFile, isDisabled 
     const files = e.target.files;
     if (files && files.length > 0) {
       onFileSelect(files[0]);
+      handleUpload(files[0]);
     }
   };
 
@@ -59,6 +60,27 @@ export const UploadBox = ({ onFileSelect, onUrlSubmit, selectedFile, isDisabled 
       setMediaUrl("");
     }
   };
+
+  const handleUpload = async (file) => {
+  const formData = new FormData();
+  formData.append("file", file);
+
+  try {
+    const res = await fetch("http://127.0.0.1:5000/predict", {
+      method: "POST",
+      body: formData,
+    });
+
+    const data = await res.json();
+    console.log("Backend result:", data);
+
+    // ❌ REMOVE THIS PART
+    // onFileSelect({ ... });
+
+  } catch (err) {
+    console.error(err);
+  }
+};
 
   return (
     <div className="w-full max-w-2xl mx-auto space-y-6">
